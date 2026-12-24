@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>忘年会 出欠＆レンタルスペース割り勘</title>
+<!--
+  ▼ みんなで回答を共有するには（幹事さん向け）
+  Google Apps Script のウェブアプリ（スプレッドシートに保存する仕組み）を用意し、
+  その URL（https://script.google.com/macros/s/..../exec）を下の SHARED_API_URL に貼ってください。
+  空のままなら、回答はこの端末の中だけに保存されます（ほかの人には見えません）。
+-->
+<script>
+  window.SHARED_API_URL = "";
+</script>
+<style>
+  :root { --bg:#fff8f3; --card:#fff; --accent:#e8734a; --line:#f0e2d8; --text:#333; --muted:#777; --ok:#2a9d8f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Yu Gothic",Meiryo,sans-serif; font-size:16px; line-height:1.55; }
+  .wrap { max-width:680px; margin:0 auto; padding:14px 12px 60px; }
+  h1 { font-size:20px; margin:6px 0 4px; }
+  h2 { font-size:17px; margin:0 0 10px; }
+  h3 { font-size:15px; margin:12px 0 6px; }
+  .sub { color:var(--muted); font-size:13px; margin-bottom:12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:14px; box-shadow:0 1px 3px rgba(0,0,0,.04); }
+  .banner { padding:9px 12px; border-radius:10px; font-size:13px; margin-bottom:12px; }
+  .banner.local { background:#fff3cd; color:#6b4f00; }
+  .banner.shared { background:#dff3ef; color:#1d6f64; }
+  .banner.err { background:#fde2e1; color:#a33; }
+  label.f { display:block; font-size:14px; margin:8px 0 3px; font-weight:600; }
+  input[type=text], input[type=number], input[type=date], input[type=time], input[type=password], select, textarea.inp {
+    font-size:16px; padding:8px; border:1px solid var(--line); border-radius:8px; background:#fff; max-width:100%; }
+  input[type=text] { width:100%; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; }
+  .row > div { flex:1 1 120px; }
+  .btn { padding:10px 14px; border-radius:10px; font-size:15px; cursor:pointer; border:1px solid var(--accent); color:var(--accent); background:#fff; }
+  .btn.primary { background:var(--accent); color:#fff; font-weight:700; }
+  .btn.small { padding:6px 10px; font-size:13px; }
+  .btn.gray { border-color:#ccc; color:#555; }
+  .seg { display:flex; gap:6px; flex-wrap:wrap; }
+  .seg label { flex:1 1 28%; min-width:84px; }
+  .seg input { position:absolute; opacity:0; pointer-events:none; }
+  .seg span { display:block; text-align:center; padding:9px 4px; border:2px solid var(--line); border-radius:10px; background:#fff; font-weight:600; cursor:pointer; font-size:15px; }
+  .seg input:checked + span { border-color:var(--accent); background:#fff1ea; color:var(--accent); }
+  .seg.tri label { flex:1 1 0; min-width:0; }
+  .dateblock { border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin-top:8px; }
+  .dateblock .dl { font-weight:700; margin-bottom:4px; }
+  .scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  table.grid { border-collapse:collapse; width:100%; font-size:14px; }
+  table.grid th, table.grid td { border:1px solid var(--line); padding:6px 5px; text-align:center; white-space:nowrap; }
+  table.grid th { background:#faf3ee; font-weight:700; }
+  table.grid td.name { text-align:left; position:sticky; left:0; background:#fff; font-weight:600; }
+  table.grid tr.total td { background:#fff6ef; font-weight:700; }
+  .m-yes { color:#fff; background:var(--ok) !important; font-weight:700; }
+  .m-maybe { background:#f9df8a !important; font-weight:700; }
+  .m-no { color:#888; background:#eee !important; }
+  .best-col { box-shadow: inset 0 -3px 0 var(--accent); }
+  .muted { color:var(--muted); font-size:13px; }
+  .msg { font-size:14px; margin-top:6px; }
+  .msg.err { color:#b33; }
+  .msg.ok { color:var(--ok); }
+  .update { display:block; width:100%; padding:15px; font-size:18px; font-weight:800; color:#fff; background:var(--accent); border:0; border-radius:12px; cursor:pointer; box-shadow:0 3px 0 #c25a36; }
+  .update:active { transform:translateY(2px); box-shadow:0 1px 0 #c25a36; }
+  .stale { margin-top:8px; padding:8px 10px; background:#fff3cd; border-radius:8px; font-size:14px; color:#7a5b00; display:none; }
+  .stale.show { display:block; }
+  .summary { margin-top:10px; padding:10px; background:#fff6ef; border-radius:10px; font-size:15px; }
+  .summary b { font-size:18px; }
+  .res-head { font-size:15px; margin-bottom:8px; }
+  .space { border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; }
+  .space.best { border:2px solid var(--accent); }
+  .space h3 { margin:0 0 4px; font-size:17px; }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:20px; background:#eee; margin:0 4px 4px 0; }
+  .tag.req { background:#fde2e1; color:#a33; }
+  .tag.ok { background:#dff3ef; color:#1d6f64; }
+  .tag.unk { background:#fff3cd; color:#6b4f00; }
+  .price { display:flex; gap:10px; margin:8px 0; }
+  .price > div { flex:1; background:#faf6f3; border-radius:10px; padding:8px; text-align:center; }
+  .price .lbl { font-size:12px; color:var(--muted); }
+  .price .val { font-size:19px; font-weight:800; }
+  .price .pp .val { color:var(--accent); font-size:22px; }
+  .notes { font-size:13px; color:#555; margin:6px 0 0; padding-left:18px; }
+  .notes li { margin-bottom:2px; }
+  .excluded { font-size:14px; }
+  .excluded li { margin-bottom:4px; }
+  a { color:#2b6cb0; }
+  textarea.out { width:100%; height:140px; font-size:13px; margin-top:8px; }
+  details.org { margin-bottom:14px; }
+  details.org > summary { cursor:pointer; font-weight:700; padding:12px 14px; background:#fff; border:1px solid var(--line); border-radius:14px; }
+  details.org[open] > summary { border-radius:14px 14px 0 0; }
+  .orgbody { background:#fff; border:1px solid var(--line); border-top:0; border-radius:0 0 14px 14px; padding:12px 14px; }
+  table.set td { padding:4px 3px; font-size:14px; vertical-align:middle; }
+  table.set select { padding:5px; font-size:14px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { display:inline-flex; align-items:center; gap:4px; border:1px solid var(--line); border-radius:20px; padding:3px 6px 3px 10px; background:#fff; font-size:14px; }
+  .chip button { border:0; background:none; color:#aaa; font-size:16px; cursor:pointer; }
+  .foot { font-size:12px; color:var(--muted); }
+  noscript .card { background:#fde2e1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 id="pageTitle">🍱 忘年会 出欠＆レンタルスペース割り勘</h1>
+  <div class="sub" id="pageSub"></div>
+  <div id="modeBanner" class="banner local"></div>
+
+  <noscript><div class="card">このページは計算に JavaScript を使います。LINEの中で開いて動かない場合は、ブラウザ（SafariやChrome）で開き直してください。</div></noscript>
+
+  <!-- 1. 自分の回答 -->
+  <div class="card" id="entryCard">
+    <h2>1. あなたの回答（ログイン不要）</h2>
+    <label class="f" for="eName">名前（ニックネーム可）</label>
+    <input type="text" id="eName" maxlength="30" placeholder="例：あやか" autocomplete="off">
+    <div id="pinRow" style="display:none;">
+      <label class="f" for="ePin">合言葉（あとで回答を直すときに使います）</label>
+      <input type="text" id="ePin" maxlength="20" placeholder="忘れない短い言葉や数字" autocomplete="off">
+    </div>
+
+    <label class="f">参加できる日</label>
+    <div id="entryDates"></div>
+
+    <div class="row" style="margin-top:8px;">
+      <div><label class="f" for="eAdults">連れて行く大人<br><span class="muted">（自分を含む）</span></label><input type="number" id="eAdults" min="0" max="30" inputmode="numeric" value="1" style="width:100%"></div>
+      <div><label class="f" for="eChildren">連れて行く子ども<br><span class="muted">（小学生くらいまで）</span></label><input type="number" id="eChildren" min="0" max="30" inputmode="numeric" value="0" style="width:100%"></div>
+    </div>
+    <label class="f" for="eComment">コメント（任意）</label>
+    <input type="text" id="eComment" maxlength="80" placeholder="例：子どもは6歳です">
+
+    <div style="margin-top:12px;"><button type="button" class="btn primary" id="saveEntry" style="width:100%;">回答する</button></div>
+    <div class="msg" id="entryMsg"></div>
+    <div id="replyBox" style="display:none; margin-top:8px;">
+      <div class="muted">この回答をLINEで幹事さんに送ってください（コピーして貼り付け）。</div>
+      <textarea class="out" id="replyText" readonly></textarea>
+    </div>
+  </div>
+
+  <!-- 2. みんなの回答 -->
+  <div class="card" id="gridCard">
+    <h2>2. みんなの回答</h2>
+    <div class="scroll"><table class="grid" id="grid"></table></div>
+    <div class="muted" id="gridNote" style="margin-top:6px;"></div>
+    <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
+      <button type="button" class="btn small gray" id="reloadBtn" style="display:none;">↻ 最新の回答を読み込む</button>
+      <button type="button" class="btn small gray" id="copyGridBtn">📋 回答一覧をLINE用にコピー</button>
+    </div>
+    <textarea class="out" id="gridText" readonly style="display:none;"></textarea>
+  </div>
+
+  <!-- 3. 幹事用 -->
+  <details class="org" id="orgDetails">
+    <summary>🛠 幹事用：日にち・時間・人数の調整</summary>
+    <div class="orgbody">
+      <h3>イベントの設定</h3>
+      <label class="f" for="evTitle">イベント名</label>
+      <input type="text" id="evTitle" maxlength="40">
+      <label class="f">候補の日にち</label>
+      <div class="chips" id="dateChips"></div>
+      <div class="row" style="margin-top:6px;">
+        <div><input type="date" id="newDate" style="width:100%"></div>
+        <div style="flex:0 0 auto;"><button type="button" class="btn small" id="addDate">＋ 日にちを追加</button></div>
+      </div>
+      <div class="row">
+        <div><label class="f" for="evStart">開始</label><input type="time" id="evStart" step="1800" style="width:100%"></div>
+        <div><label class="f" for="evEnd">終了</label><input type="time" id="evEnd" step="1800" style="width:100%"></div>
+        <div><label class="f" for="evDur">予約する時間（時間）</label><input type="number" id="evDur" min="0.5" max="24" step="0.5" style="width:100%"></div>
+      </div>
+      <div class="muted" id="durNote"></div>
+      <div style="margin-top:8px;"><button type="button" class="btn small primary" id="saveSettings">設定を保存</button> <span class="msg" id="settingsMsg"></span></div>
+      <div class="muted" id="settingsShareNote"></div>
+
+      <h3>計算に使う日と人数</h3>
+      <label class="f" for="calcDate">日にち</label>
+      <select id="calcDate" style="width:100%"></select>
+      <label class="muted" style="display:block;margin-top:6px;"><input type="checkbox" id="cmpAll"> 候補日をすべて並べて比べる</label>
+      <label class="muted" style="display:block;margin-top:4px;"><input type="checkbox" id="inclMaybe"> 「△（未定）」の人も参加に数える</label>
+
+      <div class="seg" style="margin-top:8px;" id="countSrc">
+        <label><input type="radio" name="src" value="answers" checked><span>回答から数える</span></label>
+        <label><input type="radio" name="src" value="manual"><span>人数を直接入れる</span></label>
+      </div>
+      <div class="row" id="manualRow" style="display:none; margin-top:6px;">
+        <div><label class="f" for="mAdult">参加する大人</label><input type="number" id="mAdult" min="0" max="60" value="6" style="width:100%"></div>
+        <div><label class="f" for="mChild">参加する子ども</label><input type="number" id="mChild" min="0" max="60" value="2" style="width:100%"></div>
+      </div>
+      <div class="summary" id="calcSummary"></div>
+
+      <h3>レンタルスペースの空き</h3>
+      <div class="muted">空きを調べてあるのは2026年12月28〜30日だけです。それ以外の日は「未確認」になります。自分で空きを確かめたら、ここで「空きあり」「空きなし」に変えてください。</div>
+      <div class="scroll"><table class="set" id="availTable"></table></div>
+
+      <div id="importBox" style="display:none;">
+        <h3>LINEで届いた回答を取り込む（共有なしのとき）</h3>
+        <div class="muted">参加者が「回答する」を押すと出る文章を、まとめて貼り付けてください。</div>
+        <textarea class="out" id="importText" style="display:block;" placeholder="【出欠回答】&#10;名前：..."></textarea>
+        <button type="button" class="btn small" id="importBtn">取り込む</button> <span class="msg" id="importMsg"></span>
+      </div>
+      <div id="sharedEditNote" class="muted" style="display:none; margin-top:8px;">共有モードでは、回答はそれぞれの人が自分で直します（同じ名前と合言葉で回答し直すと上書きされます）。</div>
+    </div>
+  </details>
+
+  <button type="button" class="update" id="updateBtn">🔍 候補を更新</button>
+  <div class="stale" id="stale">入力が変わりました。「候補を更新」を押すと、下の結果が新しくなります。</div>
+
+  <div class="card" id="results" style="margin-top:14px;">
+    <h2>3. 候補と割り勘</h2>
+    <div class="muted" id="placeholder">人数と日にちを確かめて「候補を更新」を押してください。</div>
+    <div id="resultBody"></div>
+    <button type="button" class="btn" id="shareBtn" style="display:none; width:100%; margin-top:10px;">📋 LINEに貼る用の文章を作る</button>
+    <textarea class="out" id="shareText" readonly style="display:none;"></textarea>
+  </div>
+
+  <div class="card foot">
+    <b>計算のルール</b>
+    <ul class="notes">
+      <li>予約する時間分の料金を、参加する大人の人数だけで割ります。子どもは割り勘に入れません。</li>
+      <li>割り切れないときは1円単位で切り上げます（全員が切り上げ額を出すと、合計が少し多くなります）。</li>
+      <li>人数で料金が変わるスペースは、参加する大人と子どもの合計人数で判定しています。</li>
+      <li>料金はインスタベースの予約画面に出る時間ごとの料金（税込）を、2026年12月24日に調べたものです。料金表は曜日（平日・土日）で変わるものは曜日に合わせています。来年以降は料金が変わっている可能性があります。コンビニ払いなどの支払手数料（165円）や、任意のオプションは入れていません。</li>
+      <li>空き状況は2026年12月24日13時台（日本時間）に確認したものです。予約は入っていないので、申し込む前にもう一度空きを確認してください。</li>
+    </ul>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+
+  // ===================== レンタルスペースの調査データ（インスタベース、2026-12-24確認） =====================
+  // 料金は30分ごとの税抜。税込 = 税抜 × 1.1
+  // wd: 平日 / we: 土日   special: 期間限定の特別料金（あれば優先）
+  var KNOWN_AVAIL_DATES = ["2026-12-28", "2026-12-29", "2026-12-30"];
+  function flat(v) { var a = []; for (var i = 0; i < 48; i++) a.push(v); return a; }
+  function steps(list) { // list: [[開始slot, 値], ...]
+    var a = [], cur = list[0][1], k = 0;
+    for (var i = 0; i < 48; i++) { while (k + 1 < list.length && list[k + 1][0] <= i) { k++; cur = list[k][1]; } a.push(cur); }
+    return a;
+  }
+  var SPACES = [
+    {
+      id: "9766072920", name: "スマートスペース武庫之荘", url: "https://www.instabase.jp/space/9766072920",
+      access: "阪急武庫之荘駅 徒歩1分", cap: 20, capText: "1〜20名（20名着席可）", booking: "即予約",
+      plans: [
+        { min: 3, wd: flat(1000), we: flat(1250) },
+        { min: 6, wd: flat(875), we: flat(1125) },
+        { min: 10, wd: flat(750), we: flat(1000) }
+      ],
+      special: { from: "2026-12-25", to: "2027-01-03", slots: flat(2000), note: "12/25〜1/3は特別料金の期間で、1時間4,400円（税込）。通常料金の表示は1時間1,650〜2,750円です。" },
+      priceText: "通常料金の表示は1時間1,650〜2,750円。",
+      known: { "2026-12-28": true, "2026-12-29": true, "2026-12-30": true },
+      extra: function (n) { return n >= 11 ? { yen: 1100 * (n - 10), text: "人数追加（11名以上）1,100円×" + (n - 10) + "名分" } : null; },
+      notes: ["飲食物の持ち込み可。冷蔵庫・電子レンジあり。", "5階まで階段です。小さいお子さんは手をつないで昇り降りするよう案内されています。"]
+    },
+    {
+      id: "7610004542", name: "RENTALROOM R", url: "https://www.instabase.jp/space/7610004542",
+      access: "立花駅 徒歩3分", cap: 20, capText: "1〜20名（15名着席可）", booking: "即予約",
+      plans: [{ min: 1, wd: steps([[0, 500], [22, 650], [30, 700], [36, 750], [42, 800]]), we: steps([[0, 600], [22, 700], [30, 800], [36, 850], [42, 900]]) }],
+      priceText: "料金は時間帯と曜日で変わります（表示は1時間1,100〜1,980円）。",
+      discount: "当日予約なら直前割で10%引き、30〜60日前の予約なら早割で10%引きになります。",
+      known: { "2026-12-28": true, "2026-12-29": true, "2026-12-30": false },
+      knownNote: { "2026-12-30": "12/30は8:00〜10:30しか空いていません" },
+      extra: function (n) {
+        if (n >= 20) return { yen: 3300, text: "人数追加（20名以上）3,300円" };
+        if (n >= 15) return { yen: 2750, text: "人数追加（15〜19名）2,750円" };
+        if (n >= 10) return { yen: 2200, text: "人数追加（10〜14名）2,200円" };
+        return null;
+      },
+      notes: ["飲食物の持ち込み可。キッチン付き。"]
+    },
+    {
+      id: "738043047", name: "cocokara", url: "https://www.instabase.jp/space/738043047",
+      access: "阪神尼崎駅 徒歩3分", cap: 12, capText: "1〜12名（8名着席可）", booking: "即予約",
+      plans: [{ min: 2, wd: flat(650), we: flat(750) }],
+      priceText: "平日1時間1,430円、土日1時間1,650円（税込）。",
+      known: { "2026-12-28": true, "2026-12-29": false, "2026-12-30": false },
+      knownNote: { "2026-12-29": "12/29は10:00〜15:00が空いていません", "2026-12-30": "12/30は10:00〜15:00が空いていません" },
+      notes: ["飲食物の持ち込み可。冷蔵庫・オーブンレンジは通常プランで使えます（調理器具を使う場合のキッチン利用料1,100円は任意）。", "着席は8名までなので、合計9名以上だと座る場所が足りないかもしれません。"]
+    },
+    {
+      id: "7195742698", name: "Reborn つどい場", url: "https://www.instabase.jp/space/7195742698",
+      access: "阪神尼崎駅 徒歩7分", cap: 12, capText: "1〜12名", booking: "リクエスト制",
+      plans: [{ min: 2, wd: flat(500), we: flat(500) }],
+      priceText: "1時間1,100円（税込）。",
+      known: { "2026-12-28": true, "2026-12-29": false, "2026-12-30": true },
+      knownNote: { "2026-12-29": "12/29は10:00〜15:00が通しで空いていません" },
+      notes: ["予約リクエスト制で、ホストの承認が必要です。", "椅子がなく、ローテーブルで床に座るスタイルです。子ども用のおもちゃがあります。", "広さは12.5平米です。"]
+    },
+    {
+      id: "975299819", name: "Reborn キッチンスペースC", url: "https://www.instabase.jp/space/975299819",
+      access: "阪神尼崎駅 徒歩7分", cap: 10, capText: "1〜10名（通常8名、つめて10名）", booking: "リクエスト制",
+      plans: [{ min: 1, wd: flat(600), we: flat(600) }],
+      priceText: "1時間1,320円（税込）。",
+      known: { "2026-12-28": true, "2026-12-29": true, "2026-12-30": false },
+      knownNote: { "2026-12-30": "12/30は空きがありません" },
+      notes: ["予約リクエスト制で、ホストの承認が必要です。", "飲食物の持ち込み可。大きめのキッチンとテーブル・椅子があります。", "通常8名、つめて10名までです。"]
+    },
+    {
+      id: "4099776575", name: "たかにしスタジオ（畳）", url: "https://www.instabase.jp/space/4099776575",
+      access: "JR尼崎駅 徒歩9分", cap: 10, capText: "1〜10名（5名着席可）", booking: "即予約",
+      plans: [
+        { min: 1, wd: steps([[0, 700], [18, 1000]]), we: steps([[0, 700], [18, 1000]]) },
+        { min: 3, wd: steps([[0, 650], [18, 1000]]), we: steps([[0, 650], [18, 1000]]) },
+        { min: 6, wd: flat(800), we: flat(800) }
+      ],
+      priceText: "表示の料金幅は1時間1,430〜2,200円。",
+      known: { "2026-12-28": true, "2026-12-29": true, "2026-12-30": true },
+      notes: ["15畳の和室です。着席は5名までなので、みんなで食事をするには手狭です。"]
+    }
+  ];
+  var CHECKED_NOTE = "空きは2026年12月24日13時台に確認した10:00〜15:00の状況です。";
+
+  // ===================== 初期設定（今年の忘年会） =====================
+  var DEFAULT_SETTINGS = {
+    title: "忘年会",
+    dates: ["2026-12-28", "2026-12-29", "2026-12-30"],
+    start: "10:00", end: "15:00", duration: 5,
+    availOverride: {} // { date: { spaceId: "yes" | "no" } }
+  };
+
+  var API = (typeof window.SHARED_API_URL === "string" ? window.SHARED_API_URL.trim() : "");
+  var SHARED = !!API;
+  var LS_SETTINGS = "bounenkai_settings_v2";
+  var LS_ANSWERS = "bounenkai_answers_v2";
+  var LS_ME = "bounenkai_me_v2";
+
+  var settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  var answers = [];
+  var lastInputKey = null, lastResult = null;
+
+  // ===================== ユーティリティ =====================
+  function $(id) { return document.getElementById(id); }
+  function yen(n) { return Math.round(n).toLocaleString("ja-JP") + "円"; }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  var WD = ["日", "月", "火", "水", "木", "金", "土"];
+  function dObj(d) { var p = d.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function fmtDate(d) { var o = dObj(d); return (o.getMonth() + 1) + "/" + o.getDate() + "（" + WD[o.getDay()] + "）"; }
+  function isWeekend(d) { var w = dObj(d).getDay(); return w === 0 || w === 6; }
+  function toSlot(t) { var p = t.split(":"); return (+p[0]) * 2 + ((+p[1]) >= 30 ? 1 : 0); }
+  function hm(slot) { var h = Math.floor(slot / 2), m = slot % 2 ? "30" : "00"; return h + ":" + m; }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+  // ===================== 料金計算 =====================
+  function windowSlots() {
+    var s = toSlot(settings.start), e = toSlot(settings.end);
+    if (e <= s) e += 48; // 日をまたぐ場合
+    var dur = Math.round((+settings.duration || 0) * 2);
+    if (dur <= 0) dur = e - s;
+    return { start: s, end: s + dur, windowLen: e - s, dur: dur };
+  }
+  function priceFor(sp, date) {
+    var w = windowSlots();
+    var hours = w.dur / 2;
+    var weekend = isWeekend(date);
+    var best = null, planUsed = null, special = false;
+    if (sp.special && date >= sp.special.from && date <= sp.special.to) {
+      special = true;
+      best = sumSlots(sp.special.slots, w); planUsed = null;
+    } else {
+      sp.plans.forEach(function (p) {
+        if (hours + 1e-9 < p.min) return;
+        var v = sumSlots(weekend ? p.we : p.wd, w);
+        if (best === null || v < best) { best = v; planUsed = p; }
+      });
+    }
+    var minPlan = Math.min.apply(null, sp.plans.map(function (p) { return p.min; }));
+    return { base: best === null ? null : Math.round(best * 1.1), minPlan: minPlan, hours: hours, special: special, tooShort: best === null };
+  }
+  function sumSlots(arr, w) {
+    var s = 0;
+    for (var i = w.start; i < w.end; i++) s += arr[i % 48] || 0;
+    return s;
+  }
+
+  // 空き状況: "yes" | "no" | "unknown"
+  function availability(sp, date) {
+    var ov = settings.availOverride && settings.availOverride[date] && settings.availOverride[date][sp.id];
+    if (ov === "yes" || ov === "no") return { state: ov, source: "manual" };
+    var w = windowSlots();
+    var sameWindow = settings.start === "10:00" && w.dur === 10;
+    if (KNOWN_AVAIL_DATES.indexOf(date) >= 0 && sameWindow) return { state: sp.known[date] ? "yes" : "no", source: "known" };
+    return { state: "unknown", source: "none" };
+  }
+
+  function evaluate(date, adults, children) {
+    var total = adults + children;
+    var fit = [], unknown = [], out = [];
+    SPACES.forEach(function (sp) {
+      var pr = priceFor(sp, date);
+      var ex = sp.extra ? sp.extra(total) : null;
+      var cost = pr.base === null ? null : pr.base + (ex ? ex.yen : 0);
+      var av = availability(sp, date);
+      var item = { sp: sp, pr: pr, extra: ex, cost: cost, av: av };
+      if (pr.tooShort) { item.reason = "最低" + pr.minPlan + "時間からなので、" + pr.hours + "時間では予約できません"; out.push(item); return; }
+      if (total < 1) { item.reason = "参加人数が0人です"; out.push(item); return; }
+      if (total > sp.cap) { item.reason = "定員" + sp.cap + "名を超えています（合計" + total + "人）"; out.push(item); return; }
+      if (av.state === "no") {
+        item.reason = av.source === "manual" ? "幹事が「空きなし」にしています" : ((sp.knownNote && sp.knownNote[date]) || "この時間は空いていません");
+        out.push(item); return;
+      }
+      if (adults > 0) {
+        item.ppExact = cost / adults;
+        item.pp = Math.ceil(cost / adults - 1e-9);
+        item.over = item.pp * adults - cost;
+      }
+      if (av.state === "unknown") unknown.push(item); else fit.push(item);
+    });
+    var byCost = function (a, b) { return a.cost - b.cost; };
+    fit.sort(byCost); unknown.sort(byCost);
+    return { fit: fit, unknown: unknown, out: out, total: total };
+  }
+
+  // ===================== 回答の集計 =====================
+  function countsFor(date) {
+    var a = 0, c = 0, maybeA = 0, maybeC = 0, yes = 0, maybe = 0;
+    var incl = $("inclMaybe").checked;
+    answers.forEach(function (r) {
+      var m = (r.marks || {})[date];
+      if (m === "yes") { a += (+r.adults || 0); c += (+r.children || 0); yes++; }
+      else if (m === "maybe") { maybeA += (+r.adults || 0); maybeC += (+r.children || 0); maybe++; if (incl) { a += (+r.adults || 0); c += (+r.children || 0); } }
+    });
+    return { adults: a, children: c, maybeA: maybeA, maybeC: maybeC, yes: yes, maybe: maybe };
+  }
+  function sourceMode() { var el = document.querySelector('input[name=src]:checked'); return el ? el.value : "answers"; }
+  function calcCounts(date) {
+    if (sourceMode() === "manual") return { adults: Math.max(0, parseInt($("mAdult").value || "0", 10) || 0), children: Math.max(0, parseInt($("mChild").value || "0", 10) || 0) };
+    var c = countsFor(date);
+    return { adults: c.adults, children: c.children };
+  }
+  function selectedDates() {
+    if ($("cmpAll").checked) return settings.dates.slice();
+    var d = $("calcDate").value;
+    return [settings.dates.indexOf(d) >= 0 ? d : settings.dates[0]];
+  }
+  function inputKey() {
+    return JSON.stringify([selectedDates(), sourceMode(), $("inclMaybe").checked, selectedDates().map(calcCounts), settings.start, settings.end, settings.duration, settings.availOverride, answers]);
+  }
+
+  // ===================== 共有ストアとの通信 =====================
+  function apiGet() {
+    return fetch(API + (API.indexOf("?") >= 0 ? "&" : "?") + "action=list&t=" + Date.now(), { method: "GET" }).then(function (r) { return r.json(); });
+  }
+  function apiPost(payload) {
+    return fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload) }).then(function (r) { return r.json(); });
+  }
+  function applyRemote(data) {
+    if (data && data.settings && Array.isArray(data.settings.dates) && data.settings.dates.length) {
+      settings = Object.assign(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), data.settings);
+      settings.availOverride = settings.availOverride || {};
+    }
+    if (data && Array.isArray(data.answers)) answers = data.answers;
+  }
+  function setBanner(kind, text) { var b = $("modeBanner"); b.className = "banner " + kind; b.textContent = text; }
+  function refreshRemote() {
+    if (!SHARED) return Promise.resolve();
+    return apiGet().then(function (d) {
+      if (!d || d.ok === false) throw new Error((d && d.error) || "読み込みに失敗しました");
+      applyRemote(d); renderAll();
+      setBanner("shared", "みんなの回答を共有しています。誰かが回答すると、ここに全員分が表示されます。");
+    }).catch(function (e) {
+      setBanner("err", "共有データの読み込みに失敗しました。通信環境を確かめて、ページを開き直してください。（" + (e && e.message ? e.message : e) + "）");
+    });
+  }
+
+  // ===================== 描画 =====================
+  function renderHeader() {
+    $("pageTitle").textContent = "🍱 " + (settings.title || "イベント") + " 出欠＆レンタルスペース割り勘";
+    var w = windowSlots();
+    $("pageSub").textContent = "候補日：" + settings.dates.map(fmtDate).join("・") + " ／ " + settings.start + "〜" + settings.end + "（" + (w.dur / 2) + "時間予約）";
+  }
+
+  function renderEntryDates() {
+    var me = lsGet(LS_ME) || {};
+    var prev = {};
+    document.querySelectorAll("#entryDates input:checked").forEach(function (el) { prev[el.getAttribute("data-d")] = el.value; });
+    var html = "";
+    settings.dates.forEach(function (d, i) {
+      var cur = prev[d] || (me.marks && me.marks[d]) || "";
+      html += '<div class="dateblock"><div class="dl">' + fmtDate(d) + '</div><div class="seg tri">' +
+        [["yes", "○ 行ける"], ["maybe", "△ 未定"], ["no", "× 行けない"]].map(function (o) {
+          return '<label><input type="radio" name="ed' + i + '" data-d="' + d + '" value="' + o[0] + '"' + (cur === o[0] ? " checked" : "") + '><span>' + o[1] + '</span></label>';
+        }).join("") + '</div></div>';
+    });
+    $("entryDates").innerHTML = html;
+  }
+
+  function markCell(m) {
+    if (m === "yes") return '<td class="m-yes">○</td>';
+    if (m === "maybe") return '<td class="m-maybe">△</td>';
+    if (m === "no") return '<td class="m-no">×</td>';
+    return '<td class="muted">−</td>';
+  }
+  function renderGrid() {
+    var ds = settings.dates;
+    var counts = ds.map(countsFor);
+    var maxYes = Math.max.apply(null, counts.map(function (c) { return c.adults + c.children; }).concat([0]));
+    var h = '<tr><th>名前</th>' + ds.map(function (d, i) { return '<th class="' + (maxYes > 0 && counts[i].adults + counts[i].children === maxYes ? "best-col" : "") + '">' + fmtDate(d) + '</th>'; }).join("") + '<th>大人</th><th>子ども</th><th>コメント</th>' + (SHARED ? '' : '<th></th>') + '</tr>';
+    if (!answers.length) h += '<tr><td colspan="' + (ds.length + 5) + '" class="muted">まだ回答はありません。</td></tr>';
+    answers.forEach(function (r, idx) {
+      h += '<tr><td class="name">' + esc(r.name) + '</td>' + ds.map(function (d) { return markCell((r.marks || {})[d]); }).join("") +
+        '<td>' + (+r.adults || 0) + '</td><td>' + (+r.children || 0) + '</td><td style="white-space:normal; text-align:left; min-width:80px;">' + esc(r.comment || "") + '</td>' +
+        (SHARED ? '' : '<td><button type="button" class="btn small gray delAns" data-i="' + idx + '">削除</button></td>') + '</tr>';
+    });
+    h += '<tr class="total"><td class="name">○の大人</td>' + counts.map(function (c) { return '<td>' + c.adults + '</td>'; }).join("") + '<td colspan="4"></td></tr>';
+    h += '<tr class="total"><td class="name">○の子ども</td>' + counts.map(function (c) { return '<td>' + c.children + '</td>'; }).join("") + '<td colspan="4"></td></tr>';
+    h += '<tr class="total"><td class="name">○の合計</td>' + counts.map(function (c) { return '<td>' + (c.adults + c.children) + '</td>'; }).join("") + '<td colspan="4"></td></tr>';
+    h += '<tr><td class="name muted">△の人数</td>' + counts.map(function (c) { return '<td class="muted">' + (c.maybeA + c.maybeC) + '</td>'; }).join("") + '<td colspan="4"></td></tr>';
+    $("grid").innerHTML = h;
+    $("gridNote").textContent = SHARED ? "○＝行ける、△＝未定、×＝むずかしい。大人・子どもは、その人が連れて行く人数です。" :
+      "○＝行ける、△＝未定、×＝むずかしい。いま表示されているのは、この端末に保存された回答だけです。";
+  }
+
+  function renderSettingsUI() {
+    $("evTitle").value = settings.title || "";
+    $("dateChips").innerHTML = settings.dates.map(function (d) { return '<span class="chip">' + esc(d) + ' ' + fmtDate(d) + '<button type="button" data-d="' + d + '" title="削除">×</button></span>'; }).join("");
+    $("evStart").value = settings.start; $("evEnd").value = settings.end; $("evDur").value = settings.duration;
+    var w = windowSlots();
+    $("durNote").textContent = (w.dur !== w.windowLen) ? "開始〜終了は" + (w.windowLen / 2) + "時間ですが、料金は予約する時間 " + (w.dur / 2) + "時間分（" + hm(w.start % 48) + "から）で計算します。" : "";
+    var sel = $("calcDate"), cur = sel.value;
+    sel.innerHTML = settings.dates.map(function (d) { return '<option value="' + d + '">' + fmtDate(d) + '</option>'; }).join("");
+    if (settings.dates.indexOf(cur) >= 0) sel.value = cur;
+    // availability table
+    var t = '<tr><td></td>' + settings.dates.map(function (d) { return '<td><b>' + fmtDate(d) + '</b></td>'; }).join("") + '</tr>';
+    SPACES.forEach(function (sp) {
+      t += '<tr><td style="text-align:left">' + esc(sp.name) + '</td>' + settings.dates.map(function (d) {
+        var av = availability(sp, d);
+        var ov = settings.availOverride[d] && settings.availOverride[d][sp.id];
+        var auto = (KNOWN_AVAIL_DATES.indexOf(d) >= 0 && settings.start === "10:00" && windowSlots().dur === 10) ? (sp.known[d] ? "調べた結果：空きあり" : "調べた結果：空きなし") : "未確認";
+        return '<td><select data-d="' + d + '" data-s="' + sp.id + '">' +
+          '<option value=""' + (!ov ? " selected" : "") + '>自動（' + auto + '）</option>' +
+          '<option value="yes"' + (ov === "yes" ? " selected" : "") + '>空きあり</option>' +
+          '<option value="no"' + (ov === "no" ? " selected" : "") + '>空きなし</option>' +
+          '</select></td>';
+      }).join("") + '</tr>';
+    });
+    $("availTable").innerHTML = t;
+    $("settingsShareNote").textContent = SHARED ? "共有モードでは、設定は全員のページに反映されます。" : "設定はこの端末にだけ保存されます。";
+  }
+
+  function renderCalcSummary() {
+    var ds = selectedDates();
+    var h = ds.map(function (d) {
+      var c = calcCounts(d);
+      var s = '<b>' + fmtDate(d) + '</b>：大人 <b>' + c.adults + '</b>人 ＋ 子ども <b>' + c.children + '</b>人 ＝ 合計 <b>' + (c.adults + c.children) + '</b>人';
+      if (sourceMode() === "answers") {
+        var k = countsFor(d);
+        s += '（○ ' + k.yes + '件' + (k.maybe ? '、△ ' + k.maybe + '件' + ($("inclMaybe").checked ? 'を含む' : 'は数えていません') : '') + '）';
+      }
+      return s;
+    }).join("<br>");
+    $("calcSummary").innerHTML = h;
+  }
+
+  function renderAll() { renderHeader(); renderEntryDates(); renderGrid(); renderSettingsUI(); onInputChanged(); }
+
+  function onInputChanged() {
+    renderCalcSummary();
+    var stale = lastInputKey !== null && inputKey() !== lastInputKey;
+    $("stale").className = "stale" + (stale ? " show" : "");
+  }
+
+  // ===================== 結果 =====================
+  function timeLabel() { var w = windowSlots(); return settings.start + "〜" + hm(w.end % 48) + "（" + (w.dur / 2) + "時間）"; }
+
+  function spaceCard(it, idx, adults, total, unknown) {
+    var sp = it.sp;
+    var h = '<div class="space' + (idx === 0 && !unknown ? ' best' : '') + '">';
+    h += '<h3>' + (idx + 1) + '. ' + esc(sp.name) + '</h3>';
+    h += '<div><span class="tag">' + esc(sp.access) + '</span><span class="tag">' + esc(sp.capText) + '</span>' +
+      (sp.booking === "リクエスト制" ? '<span class="tag req">予約リクエスト制</span>' : '<span class="tag ok">即予約</span>') +
+      '<span class="tag">最低' + it.pr.minPlan + '時間</span>' +
+      (unknown ? '<span class="tag unk">空き未確認</span>' : (it.av.source === "manual" ? '<span class="tag ok">幹事が空きありに設定</span>' : '<span class="tag ok">空きあり（12/24確認）</span>')) + '</div>';
+    h += '<div class="price"><div><div class="lbl">' + (it.pr.hours) + '時間の料金</div><div class="val">' + yen(it.cost) + '</div></div>' +
+      '<div class="pp"><div class="lbl">大人1人あたり</div><div class="val">' + (adults > 0 ? yen(it.pp) : "—") + '</div></div></div>';
+    var detail = '内訳：部屋代 ' + yen(it.pr.base);
+    if (it.extra) detail += ' ＋ ' + esc(it.extra.text) + ' ' + yen(it.extra.yen);
+    if (adults > 0) {
+      detail += '<br>' + yen(it.cost) + ' ÷ 大人' + adults + '人';
+      if (it.over === 0) detail += ' ＝ ' + yen(it.pp) + '（割り切れます）';
+      else detail += ' ＝ 約' + (Math.round(it.ppExact * 10) / 10).toLocaleString("ja-JP") + '円 → 切り上げて ' + yen(it.pp) + '（全員で出すと' + yen(it.over) + '多く集まります）';
+    } else detail += '<br>参加する大人が0人なので、1人あたりは計算していません。';
+    h += '<div class="muted">' + detail + '</div><ul class="notes">';
+    if (it.pr.special && sp.special) h += '<li>' + esc(sp.special.note) + '</li>';
+    else h += '<li>' + esc(sp.priceText) + '</li>';
+    if (sp.discount) h += '<li>' + esc(sp.discount) + '</li>';
+    sp.notes.forEach(function (n) {
+      if (sp.id === "738043047" && n.indexOf("着席は8名") === 0 && total <= 8) return;
+      h += '<li>' + esc(n) + '</li>';
+    });
+    h += '<li><a href="' + sp.url + '" target="_blank" rel="noopener">インスタベースのページを開く</a></li></ul></div>';
+    return h;
+  }
+
+  function renderDay(date) {
+    var c = calcCounts(date);
+    var r = evaluate(date, c.adults, c.children);
+    var h = '<div class="res-head"><b>' + fmtDate(date) + '</b> ' + timeLabel() + ' ／ 参加：大人' + c.adults + '人・子ども' + c.children + '人（合計' + r.total + '人）</div>';
+    if (r.fit.length) r.fit.forEach(function (it, i) { h += spaceCard(it, i, c.adults, r.total, false); });
+    else if (!r.unknown.length) h += '<p>この条件で、人数が収まり、空きがあるスペースは見つかりませんでした。</p>';
+    else h += '<p>空きが確認できているスペースはありません。下の「空き未確認」の候補を見てください。</p>';
+    if (r.unknown.length) {
+      h += '<h3>空き未確認の候補（人数と料金だけで選んでいます）</h3><div class="muted" style="margin-bottom:6px;">この日の空きは調べていません。予約ページで空きを確かめてください。</div>';
+      r.unknown.forEach(function (it, i) { h += spaceCard(it, i, c.adults, r.total, true); });
+    }
+    if (r.out.length) {
+      h += '<details class="excluded"><summary>候補から外したもの（' + r.out.length + '件）</summary><ul>' +
+        r.out.map(function (it) { return '<li>' + esc(it.sp.name) + '：' + esc(it.reason) + '</li>'; }).join("") + '</ul></details>';
+    }
+    return h;
+  }
+
+  function buildShareText(dates) {
+    var lines = ["【" + (settings.title || "イベント") + " レンタルスペース候補】"];
+    dates.forEach(function (d) {
+      var c = calcCounts(d);
+      var r = evaluate(d, c.adults, c.children);
+      lines.push("");
+      lines.push("■" + fmtDate(d) + " " + timeLabel() + " 大人" + c.adults + "人・子ども" + c.children + "人");
+      if (!r.fit.length && !r.unknown.length) lines.push("条件に合う候補なし");
+      r.fit.forEach(function (it, i) {
+        lines.push((i + 1) + ". " + it.sp.name + " " + it.pr.hours + "時間 " + yen(it.cost) + (c.adults > 0 ? " ／ 大人1人 " + yen(it.pp) + (it.over ? "（切り上げ）" : "") : ""));
+      });
+      r.unknown.forEach(function (it, i) {
+        lines.push("（空き未確認）" + it.sp.name + " " + it.pr.hours + "時間 " + yen(it.cost) + (c.adults > 0 ? " ／ 大人1人 " + yen(it.pp) + (it.over ? "（切り上げ）" : "") : ""));
+      });
+    });
+    lines.push("");
+    lines.push("※料金は2026年12月調べ。1人あたりは参加する大人だけで割っています。");
+    return lines.join("\n");
+  }
+
+  function copyText(ta) {
+    ta.style.display = "block"; ta.select();
+    try { if (navigator.clipboard) navigator.clipboard.writeText(ta.value); } catch (e) {}
+    try { document.execCommand("copy"); } catch (e) {}
+  }
+
+  // ===================== 回答の保存 =====================
+  function readEntryForm() {
+    var marks = {};
+    document.querySelectorAll("#entryDates input:checked").forEach(function (el) { marks[el.getAttribute("data-d")] = el.value; });
+    return {
+      name: $("eName").value.trim(),
+      pin: $("ePin").value.trim(),
+      marks: marks,
+      adults: Math.max(0, parseInt($("eAdults").value || "0", 10) || 0),
+      children: Math.max(0, parseInt($("eChildren").value || "0", 10) || 0),
+      comment: $("eComment").value.trim()
+    };
+  }
+  function entryToText(e) {
+    var mk = { yes: "○", maybe: "△", no: "×" };
+    var lines = ["【出欠回答】", "名前：" + e.name];
+    settings.dates.forEach(function (d) { lines.push(fmtDate(d) + "：" + (mk[e.marks[d]] || "−")); });
+    lines.push("大人：" + e.adults + "人", "子ども：" + e.children + "人");
+    if (e.comment) lines.push("コメント：" + e.comment);
+    return lines.join("\n");
+  }
+  function upsertLocal(e) {
+    var me = lsGet(LS_ME) || {};
+    var idx = -1;
+    answers.forEach(function (r, i) { if (r.name === e.name) idx = i; });
+    var rec = { id: idx >= 0 ? answers[idx].id : uid(), name: e.name, marks: e.marks, adults: e.adults, children: e.children, comment: e.comment, updated: new Date().toISOString() };
+    if (idx >= 0) answers[idx] = rec; else answers.push(rec);
+    lsSet(LS_ANSWERS, answers);
+    lsSet(LS_ME, { id: rec.id, name: e.name, marks: e.marks, adults: e.adults, children: e.children, comment: e.comment });
+  }
+
+  $("saveEntry").addEventListener("click", function () {
+    var e = readEntryForm();
+    var msg = $("entryMsg");
+    if (!e.name) { msg.className = "msg err"; msg.textContent = "名前を入れてください。"; return; }
+    var answered = settings.dates.filter(function (d) { return e.marks[d]; }).length;
+    if (!answered) { msg.className = "msg err"; msg.textContent = "参加できる日を、日にちごとに選んでください。"; return; }
+    if (e.adults + e.children < 1) { msg.className = "msg err"; msg.textContent = "人数を入れてください。"; return; }
+    if (SHARED) {
+      if (!e.pin) { msg.className = "msg err"; msg.textContent = "合言葉を入れてください（あとで直すときに使います）。"; return; }
+      msg.className = "msg"; msg.textContent = "送信しています…";
+      apiPost({ action: "answer", name: e.name, pin: e.pin, marks: e.marks, adults: e.adults, children: e.children, comment: e.comment }).then(function (d) {
+        if (!d || d.ok === false) throw new Error((d && d.error) || "送信できませんでした");
+        lsSet(LS_ME, { name: e.name, pin: e.pin, marks: e.marks, adults: e.adults, children: e.children, comment: e.comment });
+        applyRemote(d); renderAll();
+        msg.className = "msg ok"; msg.textContent = "回答を保存しました。みんなの回答に反映されています。";
+      }).catch(function (err) { msg.className = "msg err"; msg.textContent = "送信できませんでした：" + (err && err.message ? err.message : err); });
+    } else {
+      upsertLocal(e); renderGrid(); onInputChanged();
+      msg.className = "msg ok"; msg.textContent = "この端末に回答を保存しました。";
+      $("replyBox").style.display = "";
+      $("replyText").value = entryToText(e);
+    }
+  });
+
+  // LINE回答の取り込み（共有なしのとき）
+  function parseReplies(text) {
+    var blocks = text.split(/【出欠回答】/).map(function (s) { return s.trim(); }).filter(Boolean);
+    var out = [];
+    blocks.forEach(function (b) {
+      var rec = { name: "", marks: {}, adults: 1, children: 0, comment: "" };
+      b.split(/\n/).forEach(function (line) {
+        var m;
+        if ((m = line.match(/^名前[:：]\s*(.+)$/))) rec.name = m[1].trim();
+        else if ((m = line.match(/^大人[:：]\s*(\d+)/))) rec.adults = +m[1];
+        else if ((m = line.match(/^子ども[:：]\s*(\d+)/))) rec.children = +m[1];
+        else if ((m = line.match(/^コメント[:：]\s*(.+)$/))) rec.comment = m[1].trim();
+        else if ((m = line.match(/^(\d{1,2})\/(\d{1,2})（.）[:：]\s*(.*)$/))) {
+          var mm = +m[1], dd = +m[2];
+          var d = settings.dates.filter(function (x) { var o = dObj(x); return o.getMonth() + 1 === mm && o.getDate() === dd; })[0];
+          if (d) { var v = m[3].trim(); rec.marks[d] = v.indexOf("○") >= 0 ? "yes" : v.indexOf("△") >= 0 ? "maybe" : v.indexOf("×") >= 0 ? "no" : ""; }
+        }
+      });
+      if (rec.name) out.push(rec);
+    });
+    return out;
+  }
+  $("importBtn").addEventListener("click", function () {
+    var recs = parseReplies($("importText").value);
+    recs.forEach(function (rec) {
+      var idx = -1; answers.forEach(function (r, i) { if (r.name === rec.name) idx = i; });
+      rec.id = idx >= 0 ? answers[idx].id : uid(); rec.updated = new Date().toISOString();
+      if (idx >= 0) answers[idx] = rec; else answers.push(rec);
+    });
+    lsSet(LS_ANSWERS, answers); renderGrid(); onInputChanged();
+    $("importMsg").className = "msg ok"; $("importMsg").textContent = recs.length + "件を取り込みました。";
+  });
+
+  $("grid").addEventListener("click", function (ev) {
+    if (!ev.target.classList.contains("delAns")) return;
+    var i = +ev.target.getAttribute("data-i");
+    answers.splice(i, 1); lsSet(LS_ANSWERS, answers); renderGrid(); onInputChanged();
+  });
+
+  $("reloadBtn").addEventListener("click", function () { refreshRemote(); });
+  $("copyGridBtn").addEventListener("click", function () {
+    var mk = { yes: "○", maybe: "△", no: "×" };
+    var lines = ["【" + (settings.title || "イベント") + " みんなの回答】"];
+    answers.forEach(function (r) {
+      lines.push("・" + r.name + "：" + settings.dates.map(function (d) { return fmtDate(d).replace(/（.）/, "") + (mk[(r.marks || {})[d]] || "−"); }).join(" ") + "（大人" + (+r.adults || 0) + "・子ども" + (+r.children || 0) + "）");
+    });
+    lines.push("");
+    settings.dates.forEach(function (d) { var c = countsFor(d); lines.push(fmtDate(d) + " ○の合計 " + (c.adults + c.children) + "人（大人" + c.adults + "・子ども" + c.children + "）"); });
+    $("gridText").value = lines.join("\n"); copyText($("gridText"));
+  });
+
+  // ===================== 幹事設定 =====================
+  function saveSettingsLocalOrRemote(done) {
+    if (SHARED) {
+      apiPost({ action: "settings", settings: settings }).then(function (d) {
+        if (!d || d.ok === false) throw new Error((d && d.error) || "保存できませんでした");
+        applyRemote(d); done(null);
+      }).catch(function (e) { done(e); });
+    } else { lsSet(LS_SETTINGS, settings); done(null); }
+  }
+  $("saveSettings").addEventListener("click", function () {
+    settings.title = $("evTitle").value.trim() || "イベント";
+    var s = $("evStart").value || "10:00", e = $("evEnd").value || "15:00";
+    settings.start = s; settings.end = e;
+    var dur = parseFloat($("evDur").value); settings.duration = dur > 0 ? dur : 5;
+    saveSettingsLocalOrRemote(function (err) {
+      $("settingsMsg").className = "msg " + (err ? "err" : "ok");
+      $("settingsMsg").textContent = err ? "保存できませんでした：" + err.message : "保存しました。";
+      renderAll();
+    });
+  });
+  $("addDate").addEventListener("click", function () {
+    var d = $("newDate").value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || settings.dates.indexOf(d) >= 0) return;
+    settings.dates.push(d); settings.dates.sort();
+    saveSettingsLocalOrRemote(function () { renderAll(); });
+  });
+  $("dateChips").addEventListener("click", function (ev) {
+    var d = ev.target.getAttribute && ev.target.getAttribute("data-d");
+    if (!d || settings.dates.length <= 1) return;
+    settings.dates = settings.dates.filter(function (x) { return x !== d; });
+    saveSettingsLocalOrRemote(function () { renderAll(); });
+  });
+  $("availTable").addEventListener("change", function (ev) {
+    var d = ev.target.getAttribute("data-d"), s = ev.target.getAttribute("data-s");
+    if (!d || !s) return;
+    settings.availOverride[d] = settings.availOverride[d] || {};
+    if (ev.target.value) settings.availOverride[d][s] = ev.target.value; else delete settings.availOverride[d][s];
+    saveSettingsLocalOrRemote(function () { renderSettingsUI(); onInputChanged(); });
+  });
+  ["calcDate", "cmpAll", "inclMaybe", "mAdult", "mChild"].forEach(function (id) { $(id).addEventListener("input", onInputChanged); $(id).addEventListener("change", onInputChanged); });
+  document.querySelectorAll('input[name=src]').forEach(function (el) {
+    el.addEventListener("change", function () { $("manualRow").style.display = sourceMode() === "manual" ? "" : "none"; onInputChanged(); });
+  });
+
+  // ===================== 候補を更新 =====================
+  $("updateBtn").addEventListener("click", function () {
+    var dates = selectedDates();
+    var html = "";
+    dates.forEach(function (d, i) { html += renderDay(d); if (i < dates.length - 1) html += '<hr style="border:0;border-top:1px dashed #f0e2d8;margin:14px 0;">'; });
+    var now = new Date();
+    html += '<div class="muted">更新：' + (now.getMonth() + 1) + '/' + now.getDate() + ' ' + ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2) + '</div>';
+    $("resultBody").innerHTML = html;
+    $("placeholder").style.display = "none";
+    lastInputKey = inputKey(); lastResult = dates;
+    $("stale").className = "stale";
+    $("shareBtn").style.display = ""; $("shareText").style.display = "none";
+    $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  $("shareBtn").addEventListener("click", function () {
+    if (!lastResult) return;
+    $("shareText").value = buildShareText(lastResult); copyText($("shareText"));
+  });
+
+  // ===================== 初期化 =====================
+  function init() {
+    if (!SHARED) {
+      var s = lsGet(LS_SETTINGS);
+      if (s && Array.isArray(s.dates) && s.dates.length) { settings = Object.assign(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), s); settings.availOverride = settings.availOverride || {}; }
+      var a = lsGet(LS_ANSWERS); if (Array.isArray(a)) answers = a;
+      setBanner("local", "いまは共有の保存先が設定されていないため、回答はこの端末の中だけに保存されます。ほかの人の回答は自動では集まりません。");
+      $("importBox").style.display = "";
+    } else {
+      setBanner("shared", "みんなの回答を読み込んでいます…");
+      $("reloadBtn").style.display = "";
+      $("pinRow").style.display = "";
+      $("sharedEditNote").style.display = "";
+    }
+    var me = lsGet(LS_ME);
+    if (me) {
+      $("eName").value = me.name || ""; if (me.pin) $("ePin").value = me.pin;
+      if (me.adults != null) $("eAdults").value = me.adults;
+      if (me.children != null) $("eChildren").value = me.children;
+      if (me.comment) $("eComment").value = me.comment;
+    }
+    renderAll();
+    if (SHARED) refreshRemote();
+  }
+  init();
+
+  window.__bounenkai = { evaluate: evaluate, priceFor: priceFor, availability: availability, SPACES: SPACES, getSettings: function () { return settings; }, parseReplies: parseReplies };
+})();
+</script>
+</body>
+</html>
